@@ -1,0 +1,12 @@
+[Unit]
+Description=Bill Reader API
+After=network.target
+
+[Service]
+User=__USER__
+WorkingDirectory=__ROOT__/source/backend
+ExecStart=__ROOT__/source/backend/.venv/bin/uvicorn billreader.api:app --host 127.0.0.1 --port 8000
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

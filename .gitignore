@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project
+challenge_detail/
+data/
+node_modules/
+.next/
+source/backend/fixtures/ocr_cache/
+.DS_Store

@@ -1,0 +1,28 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      args:
+        OCR_MODEL: ${OCR_MODEL:-medium}
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - bill-data:/data
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        BACKEND_URL: http://backend:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  bill-data:

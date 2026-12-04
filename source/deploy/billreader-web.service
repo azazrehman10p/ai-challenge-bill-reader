@@ -1,0 +1,13 @@
+[Unit]
+Description=Bill Reader Web
+After=network.target billreader-api.service
+
+[Service]
+User=__USER__
+WorkingDirectory=__ROOT__/source/frontend
+Environment=PATH=/snap/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env npm start -- -p 3000
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

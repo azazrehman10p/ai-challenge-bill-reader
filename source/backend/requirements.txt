@@ -1,0 +1,16 @@
+fastapi==0.165.1
+uvicorn==0.55.0
+python-multipart==0.0.34
+pydantic==2.14.4
+pydantic-settings==2.16.4
+rapidocr==3.10.0
+onnxruntime==1.32.0
+opencv-python-headless==5.1.0.95
+numpy==2.5.5
+pillow==13.0.0
+rapidfuzz==3.14.7
+anthropic==2.17.0
+google-genai==3.7.0
+claude-agent-sdk==0.2.189
+pytest==9.2.0
+httpx==0.29.0

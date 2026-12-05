@@ -24,7 +24,7 @@ export default function BillImage({ src, filename }: { src: string; filename: st
           </a>
         </div>
       </header>
-      <div className="min-h-0 flex-1 overflow-auto bg-slate-50 p-3">
+      <div className="max-h-[70vh] min-h-0 flex-1 overflow-auto bg-slate-50 p-2 sm:p-3 lg:max-h-none">
         <img src={src} alt="Uploaded electricity bill" className={actual ? "max-w-none" : "h-auto w-full"} />
       </div>
     </section>

@@ -144,34 +144,36 @@ export default function Details({ bill }: { bill: Bill }) {
 
       {ext.history.length > 0 && (
         <Section title="Usage history">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-xs text-slate-500">
-                <th className="pb-1 font-medium">Month</th>
-                <th className="pb-1 font-medium">Units</th>
-                <th className="pb-1 text-right font-medium">Bill</th>
-                <th className="pb-1 text-right font-medium">Paid</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ext.history.map((h) => (
-                <tr key={h.month} className="border-t border-slate-100">
-                  <td className="w-20 py-1 text-slate-600">{month(h.month)}</td>
-                  <td className="py-1">
-                    <div className="flex items-center gap-2">
-                      <div
-                        className={`h-2.5 rounded-full ${(h.units ?? 0) < 0 ? "bg-amber-400" : "bg-emerald-500"}`}
-                        style={{ width: `${(Math.abs(h.units ?? 0) / maxUnits) * 100}%`, minWidth: h.units ? 4 : 0 }}
-                      />
-                      <span className="tabular-nums text-slate-700">{num(h.units)}</span>
-                    </div>
-                  </td>
-                  <td className="py-1 text-right tabular-nums text-slate-700">{pkr(h.bill)}</td>
-                  <td className="py-1 text-right tabular-nums text-slate-700">{pkr(h.payment)}</td>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[26rem] text-sm">
+              <thead>
+                <tr className="text-left text-xs text-slate-500">
+                  <th className="pb-1 font-medium">Month</th>
+                  <th className="pb-1 font-medium">Units</th>
+                  <th className="pb-1 text-right font-medium">Bill</th>
+                  <th className="pb-1 text-right font-medium">Paid</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {ext.history.map((h) => (
+                  <tr key={h.month} className="border-t border-slate-100">
+                    <td className="w-20 py-1 text-slate-600">{month(h.month)}</td>
+                    <td className="py-1">
+                      <div className="flex items-center gap-2">
+                        <div
+                          className={`h-2.5 rounded-full ${(h.units ?? 0) < 0 ? "bg-amber-400" : "bg-emerald-500"}`}
+                          style={{ width: `${(Math.abs(h.units ?? 0) / maxUnits) * 100}%`, minWidth: h.units ? 4 : 0 }}
+                        />
+                        <span className="tabular-nums text-slate-700">{num(h.units)}</span>
+                      </div>
+                    </td>
+                    <td className="py-1 text-right tabular-nums text-slate-700">{pkr(h.bill)}</td>
+                    <td className="py-1 text-right tabular-nums text-slate-700">{pkr(h.payment)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </Section>
       )}
 

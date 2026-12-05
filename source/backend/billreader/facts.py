@@ -50,8 +50,13 @@ def build_facts(ex: Extraction) -> dict[str, Any]:
             "payable_after_due_date - payable_within_due_date",
         )
     if ext.late_payment:
+        within = l1.payable_within_due_date
         facts["late_payment_tiers"] = _fact(
-            [lp.model_dump() for lp in ext.late_payment], "late payment surcharges and amounts as printed"
+            [
+                {**lp.model_dump(), "increase_over_due_amount": _r(lp.payable - within) if lp.payable is not None and within is not None else None}
+                for lp in ext.late_payment
+            ],
+            "label, printed surcharge and payable amount per tier; increase = tier payable - payable_within_due_date",
         )
     facts["connection_type"] = _fact(
         "net-metered (solar)" if ext.net_metering else "standard",

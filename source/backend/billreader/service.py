@@ -8,7 +8,7 @@ from . import settings as runtime_settings
 from .answering import AnswerResult, answer_question
 from .config import Settings
 from .errors import AppError, NotFoundError
-from .extraction import extract
+from .extraction import PARSER_VERSION, extract
 from .imaging import decode, prepare, validate_upload
 from .llm.base import LLMAnswer, LLMClient, LLMJson, RunTool, ToolSpec, get_client
 from .models import Extraction, OcrResult
@@ -72,7 +72,8 @@ class BillService:
         mode = mode or self.runtime().extraction_mode
         sha = hashlib.sha256(data).hexdigest()
         bill = self.store.find_by_hash(sha)
-        if bill and (cached := self.store.get_extraction(bill["id"], mode)):
+        cached = self.store.get_extraction(bill["id"], mode) if bill else None
+        if cached and cached[1].get("parser_version") == PARSER_VERSION:
             return self._payload(bill, *cached)
         ocr = self.store.get_ocr(bill["id"]) if bill else None
         if ocr is None:

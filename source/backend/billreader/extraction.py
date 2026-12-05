@@ -12,6 +12,7 @@ from .parsers import page_of, parse
 from .validation import assess
 
 log = logging.getLogger(__name__)
+PARSER_VERSION = "2026-12-05.3"
 
 SCALAR_FIELDS = {
     "tariff": "string",
@@ -41,7 +42,7 @@ def extract_local(ocr: OcrResult) -> tuple[Extraction, dict[str, Any]]:
     ex.checks = run_checks(ex.level1, ex.extended)
     ex.mode = "local"
     return ex, {"valid": validation.valid, "score": validation.score, "provider": validation.provider,
-                "signals": validation.signals}
+                "signals": validation.signals, "parser_version": PARSER_VERSION}
 
 
 def redacted_text(page: Page) -> str:

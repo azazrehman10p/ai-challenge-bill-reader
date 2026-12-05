@@ -1,6 +1,8 @@
 import re
 import statistics
 
+from rapidfuzz import fuzz
+
 from ..layout import Page, align_rows, is_number, x_clusters
 from ..models import ChargeLine, Extraction, Extended, HistoryEntry, LatePayment, Level1, OcrToken, TaxLine
 from ..normalize import parse_amount, parse_date, parse_month
@@ -126,13 +128,14 @@ def _meter(page: Page, rec: Recorder) -> None:
 
 
 _BREAKDOWN = (
-    r"Total\s*Electricity\s*Ch",
-    r"^Subsid",
-    r"Net\s*Electricity",
-    r"^Taxes",
-    r"^Current\s*B[il1I|]{2,3}",
-    r"^Grand\s*Total",
+    (r"Total\s*Electricity\s*Ch", "total electricity charges"),
+    (r"^Subsid", "subsidies"),
+    (r"Net\s*Electricity", "net electricity charges"),
+    (r"^Taxes", "taxes"),
+    (r"^Current\s*B[il1I|]{2,3}", "current bill"),
+    (r"^Grand\s*Total", "grand total"),
 )
+_FUZZY_LABEL = 80
 _ADJUSTMENTS = (r"^Arrears", r"^Install", r"^Adjust")
 _AGED = re.compile(r"^(-?[\d,]+)\s*/\s*\d{1,3}$")
 
@@ -141,9 +144,29 @@ def _arrears_token(t: OcrToken) -> bool:
     return amount_token(t) or (t.conf >= 0.75 and bool(_AGED.match(t.text.strip())))
 
 
+def _breakdown_labels(page: Page) -> list[OcrToken | None]:
+    found = [page.first(rx) for rx, _ in _BREAKDOWN]
+    header = page.first(r"CHARGES\s*BREAKDOWN")
+    if all(found) or header is None:
+        return found
+    region = page.within(0, header.box[3], header.box[2] + header.h * 4, header.box[3] + header.h * 14)
+    pool = [t for t in region.tokens if not is_number(t) and all(t is not f for f in found)]
+    scored = sorted(
+        ((fuzz.partial_ratio(phrase, t.text.lower()), i, t) for i, (_, phrase) in enumerate(_BREAKDOWN) if found[i] is None for t in pool),
+        key=lambda s: s[0],
+        reverse=True,
+    )
+    for score, i, token in scored:
+        if score < _FUZZY_LABEL:
+            break
+        if found[i] is None and all(token is not f for f in found):
+            found[i] = token
+    return found
+
+
 def _modern_breakdown(page: Page, rec: Recorder) -> None:
     l1, ext = rec.ex.level1, rec.ex.extended
-    labels = [page.first(p) for p in _BREAKDOWN]
+    labels = _breakdown_labels(page)
     total, subsidy, net, taxes, current, grand = page.column_values(labels, amount_token, page.width * 0.25)
     adj = page.column_values([page.first(p) for p in _ADJUSTMENTS], _arrears_token, page.width * 0.35)[0]
 
@@ -243,30 +266,45 @@ def _payable(page: Page, rec: Recorder) -> None:
     late: list[tuple[OcrToken, OcrToken]] = []
     labels = page.find(r"^(Till|Upto|After)\b(?!\s*DUE)")
     if anchor := page.first(r"AFTER\s*DUE"):
-        near = page.find(r"^\S{2,5}\s+\d{1,2}[-/]")
-        labels += [t for t in near if t.cx > anchor.box[2] and abs(t.cy - anchor.cy) < anchor.h * 3 and all(t is not u for u in labels)]
+        near = page.find(r"^(\S{2,5}\s+)?\d{1,2}[-/]")
+        labels += [
+            t
+            for t in near
+            if t.cx > anchor.box[2]
+            and abs(t.cy - anchor.cy) < anchor.h * 3
+            and not any(abs(u.cy - t.cy) < anchor.h * 3 and u.box[0] < t.box[2] and t.box[0] < u.box[2] for u in labels)
+        ]
     for label in labels:
         if tok := page.below(label, amount_token, max_dy=label.h * 3, min_overlap=0.05, slack=label.h):
             late.append((label, tok))
         elif m := re.search(r"(?:Till|Upto|After)\s+\S+\s+([\d,]+)$", label.text, re.I):
             late.append((label, OcrToken(text=m.group(1), box=label.box, conf=label.conf)))
+    if late:
+        rows: list[list[tuple[OcrToken, OcrToken]]] = []
+        for pair in sorted(late, key=lambda p: p[0].cy):
+            if rows and pair[0].cy - rows[-1][0][0].cy < rows[-1][0][0].h * 2:
+                rows[-1].append(pair)
+            else:
+                rows.append([pair])
+        worded = re.compile(r"^(Till|Upto|After)\b", re.I)
+        late = sorted(
+            max(rows, key=lambda r: (len({parse_amount(t.text) for _, t in r}), sum(bool(worded.match(lb.text)) for lb, _ in r))),
+            key=lambda p: p[0].cx,
+        )
     sur_label = min(page.find(r"SURCHARGE"), key=lambda t: abs(t.cy - late[0][0].cy), default=None) if late else None
     surcharges = page.row_values(sur_label, amount_token, max_dx=page.width * 0.4) if sur_label else []
-    if late:
-        late.sort(key=lambda p: p[0].cy)
-        late = sorted((p for p in late if abs(p[0].cy - late[0][0].cy) < late[0][0].h * 2), key=lambda p: p[0].cx)
-    seen = set()
-    for i, (label, tok) in enumerate(late):
+    seen, used = set(), set()
+    for label, tok in late:
         value = parse_amount(tok.text)
         if value in seen:
             continue
         seen.add(value)
+        column = [s for s in surcharges if id(s) not in used and abs(s.cx - tok.cx) < (tok.box[2] - tok.box[0]) * 1.5]
+        surcharge = min(column, key=lambda s: abs(s.cx - tok.cx), default=None)
+        if surcharge is not None:
+            used.add(id(surcharge))
         ext.late_payment.append(
-            LatePayment(
-                label=label.text,
-                payable=value,
-                surcharge=parse_amount(surcharges[i].text) if i < len(surcharges) else None,
-            )
+            LatePayment(label=label.text, payable=value, surcharge=parse_amount(surcharge.text) if surcharge else None)
         )
     if ext.late_payment:
         best = max(ext.late_payment, key=lambda lp: lp.payable or 0)

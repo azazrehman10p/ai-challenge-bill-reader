@@ -2,21 +2,24 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 from dataclasses import asdict
+from typing import Literal
 
 from fastapi import FastAPI, File, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
 from . import settings as runtime_settings
+from .batch import GenerationJob
 from .config import ExtractionMode, get_settings
-from .errors import AppError
+from .errors import AppError, NotFoundError
 from .service import BillService
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("billreader")
 env = get_settings()
 service = BillService(env)
+generation = GenerationJob()
 
 
 @asynccontextmanager
@@ -53,6 +56,12 @@ async def unexpected_error(_: Request, exc: Exception) -> JSONResponse:
 
 class Question(BaseModel):
     question: str = Field(min_length=1, max_length=1000)
+
+
+class GenerateRequest(BaseModel):
+    level1_template: str = Field(min_length=1, max_length=200_000)
+    level2_template: str = Field(min_length=1, max_length=2_000_000)
+    bills: dict[str, str] = Field(max_length=1000)
 
 
 @app.get("/api/health")
@@ -97,6 +106,25 @@ def list_questions(bill_id: str) -> dict:
 @app.post("/api/bills/{bill_id}/questions")
 async def ask(bill_id: str, body: Question) -> dict:
     return asdict(await service.ask(bill_id, body.question))
+
+
+@app.post("/api/generate", status_code=202)
+async def start_generation(body: GenerateRequest) -> dict:
+    return generation.start(service, body.level1_template, body.level2_template, body.bills, env.output_dir)
+
+
+@app.get("/api/generate")
+def generation_status() -> dict:
+    return generation.status()
+
+
+@app.get("/api/generate/{name}")
+def download_csv(name: Literal["level1.csv", "level2.csv"]) -> PlainTextResponse:
+    if name not in generation.files:
+        raise NotFoundError("No generated file yet. Run a generation first.")
+    return PlainTextResponse(
+        generation.files[name], media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="{name}"'}
+    )
 
 
 @app.get("/api/usage")

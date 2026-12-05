@@ -42,7 +42,7 @@ export default function Upload({ mode, busy, onModeChange, onFile, onError }: Pr
           setOver(false);
           if (!busy) pick(e.dataTransfer.files[0]);
         }}
-        className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed bg-white px-8 py-16 text-center transition ${
+        className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed bg-white px-4 py-10 text-center transition sm:px-8 sm:py-16 ${
           over ? "border-emerald-500 bg-emerald-50" : "border-slate-300 hover:border-slate-400"
         } ${busy ? "cursor-wait opacity-80" : ""}`}
       >

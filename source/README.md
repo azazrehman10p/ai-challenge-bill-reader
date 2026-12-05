@@ -77,7 +77,10 @@ For a production build of the UI, run `npm run build`, then `npm start`, instead
 2. Ask questions in the chat. Unrelated questions are declined without calling the AI.
 3. Every uploaded bill is saved with its extracted details and questions. **New bill** returns to the start page, which lists the saved bills; each one can be opened again (with its previous answers) or deleted.
 4. **Settings** (top right) chooses the LLM provider, model, effort and the default extraction mode. The choice is stored on the server and applies immediately. API keys never leave the server.
-5. **Settings → LLM usage** logs every AI call (answers and hybrid-extraction fallbacks) with its provider, model, tokens (input, output, cache read/write), duration and status. It also shows combined totals, overall and per model. Cost appears when the provider reports it (Claude Code does).
+5. **Compare:** tick two saved bills and press **Compare selected**. The bills appear side by side with a table of amounts, units, effective rate and charges, and the change from the earlier bill to the later one.
+6. **Generate CSVs** (top right) runs the solution on a folder of bills from the browser. See [Generate level1.csv and level2.csv](#generate-level1csv-and-level2csv).
+7. The layout adapts to phones and tablets.
+8. **Settings → LLM usage** logs every AI call (answers and hybrid-extraction fallbacks) with its provider, model, tokens (input, output, cache read/write), duration and status. It also shows combined totals, overall and per model. Cost appears when the provider reports it (Claude Code does).
 
 ### Deploy to a server
 
@@ -95,7 +98,9 @@ See [DEPLOY.md](DEPLOY.md). It covers Docker and non-Docker deployment on a VM.
 .venv\Scripts\python -m billreader.cli generate --bills ..\..\challenge_detail\test\bills --templates ..\..\challenge_detail\test\csv --out ..\..\output
 ```
 
-The submitted CSVs were generated with `--mode local --provider claude_code --model opus`.
+**In the app:** press **Generate CSVs**, choose the folder that holds the bill images and the two templates (for example `challenge_detail/test`), then press **Generate**. Each bill is read like a normal upload and every template question is answered, with a progress bar. Both files are saved to `OUTPUT_DIR` (default: the repository's `output/` folder) and offered for download.
+
+The command and the button share the same code. Before saving, the output is re-read and checked against the templates: same column names, same rows in the same order, unchanged `bill_id`, `question_id` and `question`, and no empty or multi-line `json`/`answer` cells. Each `json` cell must hold the 18 Level 1 keys in order. Nothing is saved if a check fails. Quoting uses Python's `csv` module, so quotes inside the JSON are doubled.
 
 - `--bills` is the folder of bill images and `--templates` the folder holding the `level1.csv` and `level2.csv` templates. Rows, ids and questions are kept exactly as in the templates.
 - Optional: `--mode local|hybrid` (extraction), `--provider anthropic|gemini|claude_code` and `--model <id>` override the saved settings for this run. `--concurrency 4` sets parallel questions.
@@ -125,6 +130,7 @@ All are listed in `source/.env.example`. The backend reads `source/.env` (or `so
 | `EXTRACTION_MODE` | `hybrid` | Initial default extraction mode |
 | `OCR_MODEL` | `medium` | PP-OCRv6 size: `tiny`, `small`, `medium` |
 | `DATA_DIR` | `data` | SQLite database and original uploads |
+| `OUTPUT_DIR` | `../../output` | Where the **Generate CSVs** button saves `level1.csv` and `level2.csv` |
 | `MAX_UPLOAD_MB` | `10` | Upload size limit |
 | `CORS_ORIGINS` | `http://localhost:3000` | Allowed browser origins |
 | `BACKEND_URL` | `http://localhost:8000` | Frontend proxy target |

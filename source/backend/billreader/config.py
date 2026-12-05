@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     extraction_mode: ExtractionMode = "hybrid"
     ocr_model: str = "medium"
     data_dir: Path = Path("data")
+    output_dir: Path = Path("../../output")
     max_upload_mb: int = 10
     cors_origins: str = "http://localhost:3000"
 

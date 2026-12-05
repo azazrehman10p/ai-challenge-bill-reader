@@ -1,11 +1,11 @@
 import argparse
 import asyncio
-import csv
 import json
 import logging
 import sys
 from pathlib import Path
 
+from .batch import LEVEL1_COLUMNS, LEVEL2_COLUMNS, fill_templates, read_csv, render
 from .config import get_settings
 from .errors import AppError
 from .models import LEVEL1_KEYS
@@ -17,20 +17,6 @@ IMAGE_EXTS = (".png", ".jpg", ".jpeg")
 
 def _find_image(bills: Path, bill_id: str) -> Path | None:
     return next((bills / f"{bill_id}{ext}" for ext in IMAGE_EXTS if (bills / f"{bill_id}{ext}").exists()), None)
-
-
-def _read_csv(path: Path) -> tuple[list[str], list[dict[str, str]]]:
-    with path.open(newline="", encoding="utf-8-sig") as f:
-        reader = csv.DictReader(f)
-        return list(reader.fieldnames or []), list(reader)
-
-
-def _write_csv(path: Path, fields: list[str], rows: list[dict[str, str]]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=fields, quoting=csv.QUOTE_MINIMAL)
-        writer.writeheader()
-        writer.writerows(rows)
 
 
 async def _ingest(service: BillService, image: Path, mode: str) -> dict | None:
@@ -48,45 +34,30 @@ async def generate(args: argparse.Namespace) -> int:
         service.runtime = lambda: rt.model_copy(update={k: v for k, v in (("provider", args.provider), ("model", args.model)) if v})
     mode = args.mode or service.runtime().extraction_mode
     bills, templates, out = Path(args.bills), Path(args.templates), Path(args.out)
-    l1_fields, l1_rows = _read_csv(templates / "level1.csv")
-    l2_fields, l2_rows = _read_csv(templates / "level2.csv")
+    l1_template = (templates / "level1.csv").read_text(encoding="utf-8")
+    l2_template = (templates / "level2.csv").read_text(encoding="utf-8")
+    l1_fields, l1_rows = read_csv(l1_template, LEVEL1_COLUMNS)
+    l2_fields, l2_rows = read_csv(l2_template, LEVEL2_COLUMNS)
+    if args.strict and len(l1_rows) != 10:
+        print("level1.csv must have 10 rows", file=sys.stderr)
+        return 1
 
     records: dict[str, dict | None] = {}
     for row in l1_rows:
-        bill_id = row["bill_id"]
-        image = _find_image(bills, bill_id)
-        records[bill_id] = await _ingest(service, image, mode) if image else None
-        level1 = records[bill_id]["level1"] if records[bill_id] else {k: ([] if k in ("charges", "taxes") else None) for k in LEVEL1_KEYS}
-        row["json"] = json.dumps(level1, ensure_ascii=False, separators=(",", ":"))
-        print(f"level1 {bill_id}: {'ok' if records[bill_id] else 'FAILED'}", flush=True)
-    _write_csv(out / "level1.csv", l1_fields, l1_rows)
+        image = _find_image(bills, row["bill_id"])
+        records[row["bill_id"]] = await _ingest(service, image, mode) if image else None
+        print(f"level1 {row['bill_id']}: {'ok' if records[row['bill_id']] else 'FAILED'}", flush=True)
 
-    sem = asyncio.Semaphore(args.concurrency)
-    failures = unverified = 0
-
-    async def answer(row: dict[str, str]) -> None:
-        nonlocal failures, unverified
-        rec = records.get(row["bill_id"])
-        if rec is None:
-            row["answer"] = "The bill image could not be processed, so this question could not be answered."
-            failures += 1
-            return
-        async with sem:
-            try:
-                result = await service.ask(rec["bill_id"], row["question"])
-                row["answer"] = result.answer.replace("\r", " ").strip()
-                unverified += int(not result.verified)
-            except AppError as e:
-                row["answer"] = f"The answer could not be generated ({e.message})."
-                failures += 1
-        print(f"level2 {row['bill_id']} {row['question_id']}: done", flush=True)
-
-    await asyncio.gather(*(answer(r) for r in l2_rows))
-    _write_csv(out / "level2.csv", l2_fields, l2_rows)
-    assert len(l1_rows) == 10 or not args.strict, "level1.csv must have 10 rows"
-    assert all(r["json"] for r in l1_rows) and all(r["answer"] for r in l2_rows), "empty cells"
+    stats = await fill_templates(
+        service, l1_rows, l2_rows, records, args.concurrency, lambda done, total: print(f"level2 {done}/{total}", flush=True)
+    )
+    files = render(l1_template, l2_template, (l1_fields, l1_rows), (l2_fields, l2_rows))
+    out.mkdir(parents=True, exist_ok=True)
+    for name, text in files.items():
+        (out / name).write_text(text, encoding="utf-8", newline="")
+    print("Output check passed: template columns, row order, ids and questions unchanged; no empty or multi-line cells.")
     print(f"Wrote {out / 'level1.csv'} ({len(l1_rows)} rows) and {out / 'level2.csv'} ({len(l2_rows)} rows); "
-          f"{failures} failed answers, {unverified} answers with unverified numbers.")
+          f"{stats['failed']} failed answers, {stats['unverified']} answers with unverified numbers.")
     return 0
 
 

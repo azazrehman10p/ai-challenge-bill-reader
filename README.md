@@ -79,7 +79,7 @@ Open http://localhost:3000, upload a bill and ask questions. **Settings** choose
 
 ### Generate the CSVs and run the tests
 
-From `source/backend` (Windows: replace `.venv/bin/python` with `.venv\Scripts\python`):
+In the app, press **Generate CSVs**, choose the folder with the bill images and the `level1.csv`/`level2.csv` templates (for example `challenge_detail/test`), then press **Generate**. The files are saved to `output/` and offered for download. Or use the command line in `source/backend` (on Windows, replace `.venv/bin/python` with `.venv\Scripts\python`):
 
 ```bash
 .venv/bin/python -m billreader.cli generate --bills ../../challenge_detail/test/bills --templates ../../challenge_detail/test/csv --out ../../output

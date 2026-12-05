@@ -51,3 +51,13 @@ class LLMNotConfiguredError(AppError):
 class LLMError(AppError):
     status = 502
     code = "llm_error"
+
+
+class InvalidRequestError(AppError):
+    status = 422
+    code = "invalid_request"
+
+
+class ConflictError(AppError):
+    status = 409
+    code = "conflict"

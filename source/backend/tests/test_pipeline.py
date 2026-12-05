@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from billreader.answering import answer_question
-from billreader.cli import _read_csv, _write_csv
+from billreader.answering import AnswerResult, answer_question
+from billreader.batch import LEVEL1_COLUMNS, UNREADABLE_ANSWER, GenerationJob, read_csv, to_csv, verify
 from billreader.errors import NotABillError, UnreadableImageError, UnsupportedFileError
 from billreader.extraction import fill_with_llm, redacted_text
 from billreader.imaging import validate_upload
@@ -180,9 +180,9 @@ def test_invented_numbers_are_flagged_after_retry():
 def test_level1_csv_round_trips_json(tmp_path):
     level1 = _bill().level1.to_output()
     row = {"bill_id": "LESCO_0006", "json": json.dumps(level1, separators=(",", ":"))}
-    _write_csv(tmp_path / "level1.csv", ["bill_id", "json"], [row])
+    (tmp_path / "level1.csv").write_text(to_csv(["bill_id", "json"], [row]), encoding="utf-8", newline="")
     assert '""provider"":""LESCO""' in (tmp_path / "level1.csv").read_text(encoding="utf-8")
-    _, rows = _read_csv(tmp_path / "level1.csv")
+    _, rows = read_csv((tmp_path / "level1.csv").read_text(encoding="utf-8"), LEVEL1_COLUMNS)
     assert json.loads(rows[0]["json"]) == level1
     with (tmp_path / "level1.csv").open(encoding="utf-8", newline="") as f:
         assert len(list(csv.reader(f))) == 2
@@ -207,3 +207,46 @@ def test_ocr_digit_repair_needs_a_unique_fix():
     )
     repair_ocr_digit(ambiguous)
     assert ambiguous.level1.total_taxes == 13 and "_ocr_repair" not in ambiguous.raw
+
+
+def test_generation_job_fills_both_templates(tmp_path):
+    class Service:
+        def get(self, bill_id):
+            return {"bill_id": bill_id, "level1": _bill().level1.to_output()}
+
+        async def ask(self, bill_id, question):
+            return AnswerResult(related=True, answer="Taxes are PKR 1,723.51.")
+
+    level1 = "bill_id,json\nLESCO_0006,\nKESC_0001,\n"
+    level2 = "bill_id,question_id,question,answer\nLESCO_0006,Q1,How much of my bill is taxes?,\nKESC_0001,Q1,How much of my bill is taxes?,\n"
+
+    async def run():
+        job = GenerationJob()
+        job.start(Service(), level1, level2, {"LESCO_0006": "stored-id"}, tmp_path / "output")
+        await job._task
+        return job
+
+    job = asyncio.run(run())
+    status = job.status()
+    assert status["state"] == "done" and status["done"] == 2 and status["failed"] == 1 and status["bills_read"] == 1
+    _, rows = read_csv(job.files["level2.csv"], {"answer"})
+    assert rows[0]["answer"] == "Taxes are PKR 1,723.51." and rows[1]["answer"] == UNREADABLE_ANSWER
+    assert (tmp_path / "output" / "level2.csv").read_bytes().decode("utf-8") == job.files["level2.csv"]
+    _, l1 = read_csv(job.files["level1.csv"], LEVEL1_COLUMNS)
+    assert json.loads(l1[0]["json"])["provider"] == "LESCO" and json.loads(l1[1]["json"])["provider"] is None
+
+
+@pytest.mark.parametrize(
+    ("output", "problem"),
+    [
+        ("bill_id,question_id,question,answer\r\nA,Q1,How much tax?,PKR 5.\r\n", "1 rows instead of 2"),
+        ("bill_id,question_id,question,answer\r\nA,Q1,How much TAX?,PKR 5.\r\nA,Q2,Due date?,1 May.\r\n", "changed or reordered"),
+        ('bill_id,question_id,question,answer\r\nA,Q1,How much tax?,"PKR\n5."\r\nA,Q2,Due date?,1 May.\r\n', "multi-line"),
+        ("bill_id,question_id,question,answer\r\nA,Q1,How much tax?,\r\nA,Q2,Due date?,1 May.\r\n", "empty"),
+    ],
+)
+def test_output_check_enforces_template_rules(output, problem):
+    template = "bill_id,question_id,question,answer\nA,Q1,How much tax?,\nA,Q2,Due date?,\n"
+    with pytest.raises(ValueError, match=problem):
+        verify(template, output, "answer")
+

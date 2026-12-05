@@ -134,9 +134,8 @@ def llm_usage() -> dict:
 
 
 @app.get("/api/settings/llm/models")
-async def llm_models(provider: str) -> dict:
-    models, live = await available_models(provider, env)
-    return {"provider": provider, "models": models, "live": live}
+def llm_models(provider: str) -> dict:
+    return {"provider": provider, "models": available_models(provider)}
 
 
 @app.get("/api/settings/llm")

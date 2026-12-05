@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=(".env", "../.env"), extra="ignore")
 
     model_provider: str = "anthropic"
-    model_name: str = "claude-opus-5-5"
+    model_name: str = "claude-haiku-4-5"
     llm_effort: Effort = "medium"
     llm_timeout_s: float = 120
     anthropic_api_key: str | None = None

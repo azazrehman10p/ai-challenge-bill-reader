@@ -13,15 +13,24 @@ class RuntimeSettings(BaseModel):
     extraction_mode: ExtractionMode
 
 
+def _valid(s: RuntimeSettings) -> bool:
+    try:
+        validate_choice(s.provider, s.model, s.effort)
+    except InvalidSettingsError:
+        return False
+    return True
+
+
 def load(store: Store, env: Settings) -> RuntimeSettings:
     data = store.get_settings()
-    if data is None:
-        current = RuntimeSettings(
-            provider=env.model_provider, model=env.model_name, effort=env.llm_effort, extraction_mode=env.extraction_mode
-        )
-        store.put_settings(current.model_dump())
+    if data is not None and _valid(current := RuntimeSettings.model_validate(data)):
         return current
-    return RuntimeSettings.model_validate(data)
+    provider = env.model_provider if env.model_provider in PROVIDERS else "anthropic"
+    current = RuntimeSettings(provider=provider, model=env.model_name, effort=env.llm_effort, extraction_mode=env.extraction_mode)
+    if not _valid(current):
+        current.model = PROVIDERS[provider].models[0]
+    store.put_settings(current.model_dump())
+    return current
 
 
 def save(store: Store, env: Settings, new: RuntimeSettings) -> tuple[RuntimeSettings, str | None]:

@@ -5,7 +5,7 @@ Upload a Pakistani electricity bill (KE, LESCO, IESCO and other DISCOs that use 
 - **Backend:** Python 3.12, FastAPI (`source/backend`)
 - **Frontend:** Next.js 16 / React 19 / Tailwind 4 (`source/frontend`)
 - **OCR:** PP-OCRv6 models on ONNX Runtime (RapidOCR), running locally
-- **LLM (questions, optional extraction fallback):** Claude API, Google Gemini API or Claude Code (Claude Agent SDK), chosen in the UI
+- **LLM (questions, optional extraction fallback):** only models on the challenge's allowed list. That is Claude Haiku 4.5 (Claude API or Claude Code), or Gemini 3.5 Flash-Lite / Gemini 3.1 Flash-Lite (Gemini API), chosen in the UI.
 
 ## Runtime and dependencies
 
@@ -76,7 +76,7 @@ For a production build of the UI, run `npm run build`, then `npm start`, instead
 1. Upload a bill (PNG/JPG). The original image is shown with the extracted details: summary amounts, dates, readings, charges and taxes, late-payment tiers, usage history and consistency checks.
 2. Ask questions in the chat. Unrelated questions are declined without calling the AI.
 3. Every uploaded bill is saved with its extracted details and questions. **New bill** returns to the start page, which lists the saved bills; each one can be opened again (with its previous answers) or deleted.
-4. **Settings** (top right) chooses the LLM provider, model, effort and the default extraction mode. The model list comes live from Anthropic or Google when that provider's API key is set; otherwise it shows suggested models. **Other model ID…** accepts any ID. The choice is stored on the server and applies immediately. API keys never leave the server.
+4. **Settings** (top right) chooses the LLM provider, model and the default extraction mode. The model list contains only allowed models (see [Allowed models](#allowed-models)). The choice is stored on the server and applies immediately. API keys never leave the server.
 5. **Compare:** tick two saved bills and press **Compare selected**. The bills appear side by side with a table of amounts, units, effective rate and charges, and the change from the earlier bill to the later one.
 6. **Generate CSVs** (top right) runs the solution on a folder of bills from the browser. See [Generate level1.csv and level2.csv](#generate-level1csv-and-level2csv).
 7. The layout adapts to phones and tablets.
@@ -122,8 +122,8 @@ All are listed in `source/.env.example`. The backend reads `source/.env` (or `so
 | Variable | Default | Purpose |
 |---|---|---|
 | `MODEL_PROVIDER` | `anthropic` | Initial LLM provider: `anthropic`, `gemini` or `claude_code` (changeable in the UI) |
-| `MODEL_NAME` | `claude-opus-5-5` | Initial model id |
-| `LLM_EFFORT` | `medium` | `low`, `medium` or `high` (Claude API and Claude Code) |
+| `MODEL_NAME` | `claude-haiku-4-5` | Initial model id; must be an allowed model (`claude-haiku-4-5`, `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`) |
+| `LLM_EFFORT` | `medium` | Kept for future models; none of the allowed models takes an effort setting |
 | `LLM_TIMEOUT_S` | `120` | Per-request LLM timeout |
 | `ANTHROPIC_API_KEY` | – | Claude API key |
 | `GEMINI_API_KEY` | – | Google AI Studio key |
@@ -167,11 +167,20 @@ All are listed in `source/.env.example`. The backend reads `source/.env` (or `so
 | Category | Used |
 |---|---|
 | OCR / vision models | PP-OCRv6 (`medium` detection + recognition) via RapidOCR 3.10 on ONNX Runtime 1.32, **local**. No cloud OCR or vision API. |
-| LLM APIs used by the solution | **Anthropic Claude API** (`anthropic` SDK; default `claude-opus-5-5`, also `claude-sonnet-5-5` and `claude-haiku-5-5`), with prompt caching for the bill context and server-side refusal fallbacks enabled (`server-side-fallback-2026-07-01` beta). **Google Gemini API** (`google-genai` SDK; e.g. `gemini-2.5-flash`). **Claude Code** through the Claude Agent SDK (model aliases `sonnet`, `opus`, `haiku`), with built-in tools disabled and only the `calculate` tool exposed. |
+| LLM models and APIs the code calls | Only models on the challenge's allowed list (see [Allowed models](#allowed-models)): **Claude Haiku 4.5** (`claude-haiku-4-5`) through the Anthropic Claude API (`anthropic` SDK) or through **Claude Code** (Claude Agent SDK, built-in tools disabled, only the `calculate` tool exposed); **Gemini 3.5 Flash-Lite** (`gemini-3.5-flash-lite`) and **Gemini 3.1 Flash-Lite** (`gemini-3.1-flash-lite`) through the Google Gemini API (`google-genai` SDK). No other model is called. |
 | What the LLM receives | For answers: the extracted Level 1 values, the extended data (history, late-payment tiers) and the computed fact sheet. For hybrid extraction: OCR text with names, addresses and ID numbers removed. Never the image. |
-| Model used for the submitted CSVs | Level 1: local extraction only (`--mode local`, no LLM). Level 2: Claude Code provider with model `opus` (Claude Opus 5.5). |
-| AI coding tools | Claude Code (Claude Opus 5.5) for design, implementation, debugging and tests. Prompts and the trajectory are in `prompts/`. |
+| Model used for the submitted CSVs | Level 1: local extraction only (`--mode local`, no LLM). Level 2: Claude Haiku 4.5 (`claude-haiku-4-5`) through the Claude Code provider. |
+| AI coding tools | Claude Code (Claude Opus 5.5) for design, implementation, debugging and tests. This is the coding assistant only; the solution does not call that model. Prompts and the trajectory are in `prompts/`. |
 | Other AI services | none |
+
+### Allowed models
+
+The challenge allows only these models: Claude Haiku 4.5, Gemini 3.5 Flash, Gemini 3.5 Flash-Lite, Gemini 3.1 Flash, Gemini 3.1 Flash-Lite, GPT-4.1 mini and GPT-5 mini. The code enforces this in four places (`billreader/llm/base.py`):
+
+- **Offered models:** each provider lists only `claude-haiku-4-5` (Claude API, Claude Code) or `gemini-3.5-flash-lite` / `gemini-3.1-flash-lite` (Gemini). `gemini-3.5-flash` is not offered because the Gemini API reroutes it to `gemini-3.6-flash`, and there is no `gemini-3.1-flash` text model ID.
+- **Validation:** saving any other model in Settings, setting it in `.env` or passing it to the CLI is rejected. Stored settings that name another model fall back to `claude-haiku-4-5`.
+- **Served-model check:** after every call, the model that actually answered (`model` on Claude API responses, `model_version` on Gemini responses, `model_usage` on Claude Code results) is checked, and an answer from any other model is discarded with an error.
+- **No hidden models:** there is no server-side fallback to other models. Claude Code's internal Haiku/Sonnet/Opus and sub-agent model slots are pinned to the selected model, so its background calls also use `claude-haiku-4-5`. A test run showed only `claude-haiku-4-5` in Claude Code's usage report.
 
 ## Design decisions
 
@@ -179,7 +188,7 @@ All are listed in `source/.env.example`. The backend reads `source/.env` (or `so
 - **RapidOCR on ONNX Runtime instead of the PaddlePaddle runtime.** It runs the same PP-OCRv6 models at about 8 s per page instead of about 52 s on the development CPU, and about 97% of OCR time is model inference.
 - **Nulls over guesses.** A wrong value scores worse than a correct null, so low-confidence tokens are ignored and LLM answers must be grounded in the text.
 - **One service layer.** The API, the UI and the CSV generator share `BillService`, so the app and the CSVs come from the same logic.
-- **Runtime LLM settings.** Provider, model, effort and extraction mode are stored in SQLite and seeded from `.env`. Keys stay in `.env`, and the UI only shows whether each provider is configured.
+- **Runtime LLM settings.** Provider, model and extraction mode are stored in SQLite and seeded from `.env`, restricted to the allowed models. Keys stay in `.env`, and the UI only shows whether each provider is configured.
 
 ## Known limitations
 

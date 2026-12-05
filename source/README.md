@@ -76,7 +76,7 @@ For a production build of the UI, run `npm run build`, then `npm start`, instead
 1. Upload a bill (PNG/JPG). The original image is shown with the extracted details: summary amounts, dates, readings, charges and taxes, late-payment tiers, usage history and consistency checks.
 2. Ask questions in the chat. Unrelated questions are declined without calling the AI.
 3. Every uploaded bill is saved with its extracted details and questions. **New bill** returns to the start page, which lists the saved bills; each one can be opened again (with its previous answers) or deleted.
-4. **Settings** (top right) chooses the LLM provider, model, effort and the default extraction mode. The choice is stored on the server and applies immediately. API keys never leave the server.
+4. **Settings** (top right) chooses the LLM provider, model, effort and the default extraction mode. The model list comes live from Anthropic or Google when that provider's API key is set; otherwise it shows suggested models. **Other model ID…** accepts any ID. The choice is stored on the server and applies immediately. API keys never leave the server.
 5. **Compare:** tick two saved bills and press **Compare selected**. The bills appear side by side with a table of amounts, units, effective rate and charges, and the change from the earlier bill to the later one.
 6. **Generate CSVs** (top right) runs the solution on a folder of bills from the browser. See [Generate level1.csv and level2.csv](#generate-level1csv-and-level2csv).
 7. The layout adapts to phones and tablets.

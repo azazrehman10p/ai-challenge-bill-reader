@@ -1,3 +1,5 @@
+import logging
+import re
 import shutil
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -5,6 +7,9 @@ from typing import Any, Protocol
 
 from ..config import Settings
 from ..errors import InvalidSettingsError, LLMNotConfiguredError
+
+log = logging.getLogger(__name__)
+_NOT_TEXT_MODELS = re.compile(r"tts|image|embedding|audio|live|robotics|aqa", re.I)
 
 
 @dataclass
@@ -69,7 +74,7 @@ PROVIDERS: dict[str, ProviderInfo] = {
     "anthropic": ProviderInfo(
         "anthropic",
         "Claude API (Anthropic)",
-        ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"),
+        ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"),
         True,
         "Set ANTHROPIC_API_KEY in the backend .env file.",
     ),
@@ -100,6 +105,34 @@ def is_configured(provider: str, settings: Settings) -> bool:
         case "claude_code":
             return shutil.which("claude") is not None
     return False
+
+
+async def available_models(provider: str, settings: Settings) -> tuple[list[str], bool]:
+    if provider not in PROVIDERS:
+        raise InvalidSettingsError(f"Unknown provider '{provider}'.")
+    suggested = list(PROVIDERS[provider].models)
+    if provider == "claude_code" or not is_configured(provider, settings):
+        return suggested, False
+    try:
+        if provider == "anthropic":
+            import anthropic
+
+            client = anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key, timeout=15, max_retries=1)
+            models = [m.id async for m in client.models.list(limit=100)]
+        else:
+            from google import genai
+
+            client = genai.Client(api_key=settings.gemini_api_key)
+            models = [
+                m.name.removeprefix("models/")
+                async for m in await client.aio.models.list()
+                if m.name and "generateContent" in (m.supported_actions or []) and "gemini" in m.name
+                and not _NOT_TEXT_MODELS.search(m.name)
+            ]
+    except Exception as e:
+        log.warning("Could not list %s models, using suggestions: %s", provider, e)
+        return suggested, False
+    return (models, True) if models else (suggested, False)
 
 
 def validate_choice(provider: str, model: str, effort: str) -> None:

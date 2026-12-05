@@ -33,3 +33,17 @@ def test_generate_endpoint_runs_and_serves_csvs(tmp_path, monkeypatch):
     assert (tmp_path / "output" / "level1.csv").exists()
     assert client.post("/api/generate", json={**body, "level2_template": "bill_id,answer\n"}).status_code == 422
     get_settings.cache_clear()
+
+
+def test_model_list_falls_back_to_suggestions_without_keys(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    get_settings.cache_clear()
+    api = importlib.reload(importlib.import_module("billreader.api"))
+    client = TestClient(api.app)
+    gemini = client.get("/api/settings/llm/models", params={"provider": "gemini"}).json()
+    assert gemini["live"] is False and all(m.startswith("gemini") for m in gemini["models"])
+    assert client.get("/api/settings/llm/models", params={"provider": "claude_code"}).json()["models"] == ["sonnet", "opus", "haiku"]
+    assert client.get("/api/settings/llm/models", params={"provider": "nope"}).status_code == 422
+    get_settings.cache_clear()

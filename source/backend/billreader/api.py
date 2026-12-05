@@ -13,6 +13,7 @@ from . import settings as runtime_settings
 from .batch import GenerationJob
 from .config import ExtractionMode, get_settings
 from .errors import AppError, NotFoundError
+from .llm.base import available_models
 from .service import BillService
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -130,6 +131,12 @@ def download_csv(name: Literal["level1.csv", "level2.csv"]) -> PlainTextResponse
 @app.get("/api/usage")
 def llm_usage() -> dict:
     return service.usage()
+
+
+@app.get("/api/settings/llm/models")
+async def llm_models(provider: str) -> dict:
+    models, live = await available_models(provider, env)
+    return {"provider": provider, "models": models, "live": live}
 
 
 @app.get("/api/settings/llm")

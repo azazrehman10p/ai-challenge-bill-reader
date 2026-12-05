@@ -183,3 +183,11 @@ You will be required to provide the LLM interaction history (trajectory), AI API
 ### 2026-12-05 11:42 PKT
 
 (Approved the plan)
+
+### 2026-12-05 11:51 PKT
+
+main readme don't have steps on how to run locally?
+
+### 2026-12-05 11:52 PKT
+
+make sure easily run on swindow machine as well

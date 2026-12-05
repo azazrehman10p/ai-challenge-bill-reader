@@ -2,13 +2,22 @@
 setlocal
 cd /d "%~dp0"
 
-where py >nul 2>nul || (echo Python 3.12 is required: winget install Python.Python.3.12 & goto :fail)
+set "PY="
+for %%v in (3.12 3.13 3.14) do if not defined PY (py -%%v -c "" >nul 2>nul && set "PY=py -%%v")
+if not defined PY (python -c "import sys; sys.exit(not (3, 12) <= sys.version_info[:2] <= (3, 14))" >nul 2>nul && set "PY=python")
+if not defined PY (
+  echo Python 3.12, 3.13 or 3.14 is required. Install it with:
+  echo     winget install Python.Python.3.12
+  echo then open a new terminal and run this file again.
+  goto :fail
+)
 where npm >nul 2>nul || (echo Node.js is required: winget install OpenJS.NodeJS.LTS & goto :fail)
+echo Using %PY%
 
 if not exist .env copy .env.example .env >nul
 
 cd backend
-if not exist .venv (py -3.12 -m venv .venv || goto :fail)
+if not exist .venv\Scripts\python.exe (%PY% -m venv .venv || goto :fail)
 .venv\Scripts\python -m pip install --disable-pip-version-check -q -r requirements.txt || goto :fail
 
 cd ..\frontend

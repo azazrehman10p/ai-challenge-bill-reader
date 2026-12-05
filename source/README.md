@@ -11,14 +11,14 @@ Upload a Pakistani electricity bill (KE, LESCO, IESCO and other DISCOs that use 
 
 | Part | Runtime | Dependencies |
 |---|---|---|
-| Backend | Python 3.12 | `source/backend/requirements.txt` (exact `==` versions) |
+| Backend | Python 3.12 (3.13 and 3.14 also work) | `source/backend/requirements.txt` (exact `==` versions) |
 | Frontend | Node.js 24 (tested with 24.14.1; Next.js 16 needs ≥ 20.9) | `source/frontend/package.json` + `package-lock.json` |
 
 Hardware: OCR needs about 2.4 GB of RAM at peak with the default `medium` model (about 1.3 GB with `OCR_MODEL=small`). Plan for at least 2 vCPU and 4 GB RAM.
 
 ## Run locally
 
-You need Python 3.12, Node.js 22 or newer, and Git. Use two terminals: one for the API (port 8000) and one for the UI (port 3000). Then open http://localhost:3000.
+You need Python 3.12, 3.13 or 3.14, Node.js 22 or newer, and Git. Use two terminals: one for the API (port 8000) and one for the UI (port 3000). Then open http://localhost:3000.
 
 The first API start downloads the PP-OCRv6 models (about 140 MB), so it needs internet access once. The Claude API and Gemini providers need their keys in `source/.env`. The Claude Code provider needs the `claude` CLI installed and signed in instead.
 
@@ -57,7 +57,7 @@ Copy-Item source\.env.example source\.env      # then add your API key(s) in sou
 
 # Terminal 1: API
 cd source\backend
-py -3.12 -m venv .venv
+py -3.12 -m venv .venv                         # or py -3.13 / py -3.14
 .venv\Scripts\python -m pip install -r requirements.txt
 .venv\Scripts\python -m uvicorn billreader.api:app --port 8000
 

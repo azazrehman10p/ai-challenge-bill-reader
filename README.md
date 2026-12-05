@@ -12,7 +12,7 @@ Pakistan electricity bill reader for 10P App Challenge 001: upload a KE, LESCO, 
 
 ## Run locally
 
-Prerequisites: Python 3.12, Node.js 22+ and Git. The first API start downloads the OCR models (about 140 MB). Add an API key to `source/.env` for the Claude API or Gemini, or use the Claude Code provider with a signed-in `claude` CLI.
+Prerequisites: Python 3.12, 3.13 or 3.14 (3.12 recommended), Node.js 22+ and Git. The first API start downloads the OCR models (about 140 MB). Add an API key to `source/.env` for the Claude API or Gemini, or use the Claude Code provider with a signed-in `claude` CLI.
 
 ### macOS / Linux
 
@@ -54,7 +54,7 @@ Copy-Item source\.env.example source\.env      # then add your API key(s)
 
 # Terminal 1: API on http://localhost:8000
 cd source\backend
-py -3.12 -m venv .venv
+py -3.12 -m venv .venv                         # or py -3.13 / py -3.14
 .venv\Scripts\python -m pip install -r requirements.txt
 .venv\Scripts\python -m uvicorn billreader.api:app --port 8000
 

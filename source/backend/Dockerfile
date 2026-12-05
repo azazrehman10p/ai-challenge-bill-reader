@@ -12,9 +12,10 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY billreader ./billreader
 ARG OCR_MODEL=medium
+COPY billreader/__init__.py billreader/models.py billreader/ocr.py ./billreader/
 RUN python -c "from billreader.ocr import OcrEngine; OcrEngine('${OCR_MODEL}').load()"
+COPY billreader ./billreader
 
 USER app
 EXPOSE 8000

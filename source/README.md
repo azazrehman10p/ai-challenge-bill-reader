@@ -74,6 +74,7 @@ For a production build of the UI, run `npm run build`, then `npm start`, instead
 2. Ask questions in the chat. Unrelated questions are declined without calling the AI.
 3. Every uploaded bill is saved with its extracted details and questions. **New bill** returns to the start page, which lists the saved bills; each one can be opened again (with its previous answers) or deleted.
 4. **Settings** (top right) chooses the LLM provider, model, effort and the default extraction mode. The choice is stored on the server and applies immediately. API keys never leave the server.
+5. **Settings → LLM usage** logs every AI call (answers and hybrid-extraction fallbacks) with its provider, model, tokens (input, output, cache read/write), duration and status. It also shows combined totals, overall and per model. Cost appears when the provider reports it (Claude Code does).
 
 ### Deploy to a server
 

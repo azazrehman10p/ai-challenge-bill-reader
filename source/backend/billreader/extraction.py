@@ -93,7 +93,7 @@ async def fill_with_llm(ex: Extraction, ocr: OcrResult, client_factory) -> Extra
     known = {k: v for k, v in ex.level1.to_output().items() if k in SCALAR_FIELDS and k not in targets}
     try:
         client = client_factory()
-        result = await client.generate_json(EXTRACT_RULES, extraction_prompt(text, targets, known), _schema(targets))
+        result = (await client.generate_json(EXTRACT_RULES, extraction_prompt(text, targets, known), _schema(targets))).data
     except AppError as e:
         log.warning("LLM fallback skipped: %s", e.message)
         ex.raw["_llm_fallback_error"] = e.message

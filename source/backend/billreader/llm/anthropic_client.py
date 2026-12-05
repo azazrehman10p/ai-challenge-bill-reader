@@ -5,7 +5,7 @@ import anthropic
 
 from ..config import Settings
 from ..errors import LLMError
-from .base import LLMAnswer, RunTool, ToolCall, ToolSpec
+from .base import LLMAnswer, LLMJson, RunTool, ToolCall, ToolSpec, add_usage
 
 _FALLBACK_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5")
 _MAX_TOOL_ROUNDS = 6
@@ -44,19 +44,29 @@ class AnthropicClient:
             raise LLMError("Could not reach the Anthropic API.") from e
 
     @staticmethod
+    def _usage(message: Any) -> dict[str, float]:
+        u = message.usage
+        return {
+            "input_tokens": u.input_tokens or 0,
+            "output_tokens": u.output_tokens or 0,
+            "cache_read_tokens": getattr(u, "cache_read_input_tokens", 0) or 0,
+            "cache_write_tokens": getattr(u, "cache_creation_input_tokens", 0) or 0,
+        }
+
+    @staticmethod
     def _text(message: Any) -> str:
         if message.stop_reason == "refusal":
             raise LLMError("The model declined to answer this request.")
         return "".join(b.text for b in message.content if b.type == "text").strip()
 
-    async def generate_json(self, system: str, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
+    async def generate_json(self, system: str, prompt: str, schema: dict[str, Any]) -> LLMJson:
         message = await self._create(
             system=system,
             messages=[{"role": "user", "content": prompt}],
             output_format={"type": "json_schema", "schema": schema},
         )
         try:
-            return json.loads(self._text(message))
+            return LLMJson(json.loads(self._text(message)), self._usage(message))
         except json.JSONDecodeError as e:
             raise LLMError("The model returned invalid JSON.") from e
 
@@ -64,12 +74,11 @@ class AnthropicClient:
         tool_defs = [{"name": t.name, "description": t.description, "input_schema": t.parameters} for t in tools]
         messages: list[dict[str, Any]] = [{"role": "user", "content": prompt}]
         calls: list[ToolCall] = []
-        usage = {"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0}
+        usage: dict[str, float] = {}
         system_blocks = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
         for _ in range(_MAX_TOOL_ROUNDS):
             message = await self._create(system=system_blocks, messages=messages, tools=tool_defs)
-            for k in usage:
-                usage[k] += getattr(message.usage, k, 0) or 0
+            add_usage(usage, self._usage(message))
             if message.stop_reason != "tool_use":
                 return LLMAnswer(self._text(message), calls, usage)
             messages.append({"role": "assistant", "content": message.content})

@@ -21,11 +21,27 @@ class ToolCall:
     result: str
 
 
+USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "cost_usd")
+
+
+def add_usage(total: dict[str, float], part: dict[str, float]) -> dict[str, float]:
+    for key in USAGE_KEYS:
+        if part.get(key):
+            total[key] = total.get(key, 0) + part[key]
+    return total
+
+
 @dataclass
 class LLMAnswer:
     text: str
     tool_calls: list[ToolCall] = field(default_factory=list)
-    usage: dict[str, int] = field(default_factory=dict)
+    usage: dict[str, float] = field(default_factory=dict)
+
+
+@dataclass
+class LLMJson:
+    data: dict[str, Any]
+    usage: dict[str, float] = field(default_factory=dict)
 
 
 RunTool = Callable[[str, dict[str, Any]], Awaitable[str]]
@@ -35,7 +51,7 @@ class LLMClient(Protocol):
     provider: str
     model: str
 
-    async def generate_json(self, system: str, prompt: str, schema: dict[str, Any]) -> dict[str, Any]: ...
+    async def generate_json(self, system: str, prompt: str, schema: dict[str, Any]) -> LLMJson: ...
 
     async def answer(self, system: str, prompt: str, tools: list[ToolSpec], run_tool: RunTool) -> LLMAnswer: ...
 

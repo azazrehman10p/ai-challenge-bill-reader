@@ -1,20 +1,47 @@
 import asyncio
 import hashlib
+import time
 from pathlib import Path
 from typing import Any
 
 from . import settings as runtime_settings
 from .answering import AnswerResult, answer_question
 from .config import Settings
-from .errors import NotFoundError
+from .errors import AppError, NotFoundError
 from .extraction import extract
 from .imaging import decode, prepare, validate_upload
-from .llm.base import LLMClient, get_client
+from .llm.base import LLMAnswer, LLMClient, LLMJson, RunTool, ToolSpec, get_client
 from .models import Extraction, OcrResult
 from .ocr import OcrEngine
 from .parsers import enrich_ocr
 from .storage import Store
 from .validation import ensure_bill
+
+
+class RecordingClient:
+    def __init__(self, inner: LLMClient, store: Store, purpose: str, bill_id: str | None):
+        self.inner, self.store, self.purpose, self.bill_id = inner, store, purpose, bill_id
+        self.provider, self.model = inner.provider, inner.model
+
+    async def generate_json(self, system: str, prompt: str, schema: dict[str, Any]) -> LLMJson:
+        return await self._record(self.inner.generate_json(system, prompt, schema))
+
+    async def answer(self, system: str, prompt: str, tools: list[ToolSpec], run_tool: RunTool) -> LLMAnswer:
+        return await self._record(self.inner.answer(system, prompt, tools, run_tool))
+
+    async def _record(self, call):
+        start = time.perf_counter()
+        try:
+            result = await call
+        except AppError as e:
+            self._log({}, start, e.message)
+            raise
+        self._log(result.usage, start)
+        return result
+
+    def _log(self, usage: dict[str, float], start: float, error: str | None = None) -> None:
+        duration_ms = int((time.perf_counter() - start) * 1000)
+        self.store.log_llm_call(self.purpose, self.bill_id, self.provider, self.model, usage, duration_ms, error)
 
 
 class BillService:
@@ -26,11 +53,11 @@ class BillService:
     def runtime(self) -> runtime_settings.RuntimeSettings:
         return runtime_settings.load(self.store, self.env)
 
-    def client_factory(self, provider: str | None = None, model: str | None = None):
+    def client_factory(self, purpose: str, bill_id: str | None):
         rt = self.runtime()
 
         def make() -> LLMClient:
-            return get_client(provider or rt.provider, model or rt.model, rt.effort, self.env)
+            return RecordingClient(get_client(rt.provider, rt.model, rt.effort, self.env), self.store, purpose, bill_id)
 
         return make
 
@@ -53,7 +80,7 @@ class BillService:
         if bill is None:
             bill = self.store.add_bill(sha, filename, mime, data)
         self.store.save_ocr(bill["id"], ocr)
-        ex, validation = await extract(ocr, mode, self.client_factory())
+        ex, validation = await extract(ocr, mode, self.client_factory("extract", bill["id"]))
         self.store.save_extraction(bill["id"], ex, validation)
         self.store.set_provider(bill["id"], ex.level1.provider)
         return self._payload(bill, ex, validation)
@@ -74,9 +101,12 @@ class BillService:
         ex, _ = self.store.get_extraction(bill_id) or (None, None)
         if ex is None:
             raise NotFoundError("This bill has no extracted data.")
-        result = await answer_question(ex, question, self.client_factory())
+        result = await answer_question(ex, question, self.client_factory("answer", bill_id))
         self.store.log_qa(bill_id, question, result)
         return result
+
+    def usage(self) -> dict[str, Any]:
+        return self.store.llm_usage()
 
     def history(self) -> list[dict[str, Any]]:
         return self.store.list_bills()

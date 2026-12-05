@@ -45,6 +45,22 @@ CREATE TABLE IF NOT EXISTS qa_log (
     output_tokens INTEGER,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS llm_calls (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    purpose TEXT NOT NULL,
+    bill_id TEXT,
+    provider TEXT NOT NULL,
+    model TEXT NOT NULL,
+    ok INTEGER NOT NULL,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+    cost_usd REAL NOT NULL DEFAULT 0,
+    duration_ms INTEGER NOT NULL,
+    error TEXT
+);
 CREATE TABLE IF NOT EXISTS app_settings (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     data TEXT NOT NULL
@@ -171,6 +187,36 @@ class Store:
                 c.execute(f"DELETE FROM {table} WHERE {key} = ?", (bill_id,))
         if row:
             Path(row["path"]).unlink(missing_ok=True)
+
+    def log_llm_call(self, purpose: str, bill_id: str | None, provider: str, model: str, usage: dict[str, float],
+                     duration_ms: int, error: str | None = None) -> None:
+        with self._tx() as c:
+            c.execute(
+                "INSERT INTO llm_calls (created_at, purpose, bill_id, provider, model, ok, input_tokens, output_tokens,"
+                " cache_read_tokens, cache_write_tokens, cost_usd, duration_ms, error)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    _now(), purpose, bill_id, provider, model, int(error is None),
+                    int(usage.get("input_tokens", 0)), int(usage.get("output_tokens", 0)),
+                    int(usage.get("cache_read_tokens", 0)), int(usage.get("cache_write_tokens", 0)),
+                    float(usage.get("cost_usd", 0)), duration_ms, error,
+                ),
+            )
+
+    def llm_usage(self, limit: int = 100) -> dict[str, Any]:
+        sums = (
+            "COUNT(*) AS calls, COALESCE(SUM(ok = 0), 0) AS failed, COALESCE(SUM(input_tokens), 0) AS input_tokens,"
+            " COALESCE(SUM(output_tokens), 0) AS output_tokens, COALESCE(SUM(cache_read_tokens), 0) AS cache_read_tokens,"
+            " COALESCE(SUM(cache_write_tokens), 0) AS cache_write_tokens, COALESCE(SUM(cost_usd), 0) AS cost_usd,"
+            " COALESCE(SUM(duration_ms), 0) AS duration_ms"
+        )
+        with self._tx() as c:
+            totals = dict(c.execute(f"SELECT {sums} FROM llm_calls").fetchone())
+            by_model = [dict(r) for r in c.execute(
+                f"SELECT provider, model, {sums} FROM llm_calls GROUP BY provider, model ORDER BY calls DESC"
+            )]
+            calls = [dict(r) for r in c.execute("SELECT * FROM llm_calls ORDER BY id DESC LIMIT ?", (limit,))]
+        return {"totals": totals, "by_model": by_model, "calls": calls}
 
     def get_settings(self) -> dict[str, Any] | None:
         with self._tx() as c:

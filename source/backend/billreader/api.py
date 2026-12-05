@@ -99,6 +99,11 @@ async def ask(bill_id: str, body: Question) -> dict:
     return asdict(await service.ask(bill_id, body.question))
 
 
+@app.get("/api/usage")
+def llm_usage() -> dict:
+    return service.usage()
+
+
 @app.get("/api/settings/llm")
 def get_llm_settings() -> dict:
     return runtime_settings.describe(service.store, env)

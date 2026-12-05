@@ -10,7 +10,7 @@ from billreader.errors import NotABillError, UnreadableImageError, UnsupportedFi
 from billreader.extraction import fill_with_llm, redacted_text
 from billreader.imaging import validate_upload
 from billreader.layout import Page, align_rows
-from billreader.llm.base import LLMAnswer
+from billreader.llm.base import LLMAnswer, LLMJson
 from billreader.models import Extended, Extraction, HistoryEntry, Level1, OcrResult, OcrToken
 from billreader.normalize import parse_amount, parse_date, parse_month
 from billreader.validation import assess, ensure_bill
@@ -127,7 +127,7 @@ class FakeClient:
 
     async def generate_json(self, system, prompt, schema):
         self.prompts.append(prompt)
-        return self.json_reply
+        return LLMJson(self.json_reply, {"input_tokens": 100, "output_tokens": 10})
 
     async def answer(self, system, prompt, tools, run_tool):
         self.prompts.append(prompt)

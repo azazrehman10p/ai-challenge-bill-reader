@@ -35,13 +35,25 @@ class GeminiClient:
         except errors.APIError as e:
             raise LLMError(f"Gemini API error ({e.code}).") from e
 
-    async def generate_json(self, system: str, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
+    @staticmethod
+    def _usage(response: Any) -> dict[str, float]:
+        m = response.usage_metadata
+        if not m:
+            return {}
+        cached = m.cached_content_token_count or 0
+        return {
+            "input_tokens": (m.prompt_token_count or 0) - cached,
+            "output_tokens": (m.candidates_token_count or 0) + (m.thoughts_token_count or 0),
+            "cache_read_tokens": cached,
+        }
+
+    async def generate_json(self, system: str, prompt: str, schema: dict[str, Any]) -> LLMJson:
         config = types.GenerateContentConfig(
             system_instruction=system, response_mime_type="application/json", response_json_schema=schema
         )
         response = await self._generate([prompt], config)
         try:
-            return json.loads(response.text or "")
+            return LLMJson(json.loads(response.text or ""), self._usage(response))
         except json.JSONDecodeError as e:
             raise LLMError("The model returned invalid JSON.") from e
 
@@ -60,12 +72,10 @@ class GeminiClient:
         )
         contents: list[Any] = [types.Content(role="user", parts=[types.Part.from_text(text=prompt)])]
         calls: list[ToolCall] = []
-        usage = {"input_tokens": 0, "output_tokens": 0}
+        usage: dict[str, float] = {}
         for _ in range(_MAX_TOOL_ROUNDS):
             response = await self._generate(contents, config)
-            if response.usage_metadata:
-                usage["input_tokens"] += response.usage_metadata.prompt_token_count or 0
-                usage["output_tokens"] += response.usage_metadata.candidates_token_count or 0
+            add_usage(usage, self._usage(response))
             if not response.function_calls:
                 if not response.text:
                     raise LLMError("The model returned an empty answer.")

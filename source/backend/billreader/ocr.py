@@ -1,5 +1,6 @@
 import threading
 
+import cv2
 import numpy as np
 
 from .models import OcrResult, OcrToken
@@ -22,7 +23,7 @@ class OcrEngine:
             from rapidocr import ModelType, OCRVersion, RapidOCR
 
             model_type = ModelType(self.size)
-            self._engine = RapidOCR(
+            engine = RapidOCR(
                 params={
                     "Global.max_side_len": 3000,
                     "Global.use_cls": False,
@@ -33,6 +34,10 @@ class OcrEngine:
                     "Rec.model_type": model_type,
                 }
             )
+            sample = np.full((80, 360, 3), 255, np.uint8)
+            cv2.putText(sample, "BILL 2026", (10, 55), cv2.FONT_HERSHEY_SIMPLEX, 1.5, (0, 0, 0), 3)
+            engine(sample)
+            self._engine = engine
 
     @property
     def ready(self) -> bool:

@@ -5,7 +5,7 @@ from typing import Any
 
 from .calculator import CalculationError, evaluate
 from .facts import build_facts
-from .llm.base import LLMClient, ToolSpec
+from .llm.base import LLMClient, ToolSpec, add_usage
 from .llm.prompts import bill_context, retry_note
 from .models import Extraction
 from .relevance import REJECTION_MESSAGE, classify
@@ -36,7 +36,7 @@ class AnswerResult:
     calculations: list[dict[str, Any]] = field(default_factory=list)
     provider: str | None = None
     model: str | None = None
-    usage: dict[str, int] = field(default_factory=dict)
+    usage: dict[str, float] = field(default_factory=dict)
 
 
 def calc_variables(ex: Extraction) -> dict[str, Any]:
@@ -120,12 +120,11 @@ async def answer_question(ex: Extraction, question: str, client_factory) -> Answ
 
     reply = await client.answer(system, question, [CALCULATE], run_tool)
     bad = unverified_numbers(reply.text, allowed)
-    usage = dict(reply.usage)
+    usage = add_usage({}, reply.usage)
     if bad:
         reply = await client.answer(system, question + retry_note(bad), [CALCULATE], run_tool)
         bad = unverified_numbers(reply.text, allowed)
-        for k, v in reply.usage.items():
-            usage[k] = usage.get(k, 0) + v
+        add_usage(usage, reply.usage)
     return AnswerResult(
         related=True,
         answer=reply.text.replace("**", "").strip(),

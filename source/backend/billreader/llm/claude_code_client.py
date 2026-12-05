@@ -15,7 +15,7 @@ from claude_agent_sdk import (
 
 from ..config import Settings
 from ..errors import LLMError, LLMNotConfiguredError
-from .base import LLMAnswer, RunTool, ToolCall, ToolSpec
+from .base import LLMAnswer, LLMJson, RunTool, ToolCall, ToolSpec
 
 _SERVER = "bill"
 
@@ -58,14 +58,25 @@ class ClaudeCodeClient:
             raise LLMError("Claude Code returned an error. Check that you are signed in (`claude` → /login).")
         return result
 
-    async def generate_json(self, system: str, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
+    @staticmethod
+    def _usage(result: ResultMessage) -> dict[str, float]:
+        u = result.usage or {}
+        return {
+            "input_tokens": u.get("input_tokens", 0),
+            "output_tokens": u.get("output_tokens", 0),
+            "cache_read_tokens": u.get("cache_read_input_tokens", 0),
+            "cache_write_tokens": u.get("cache_creation_input_tokens", 0),
+            "cost_usd": result.total_cost_usd or 0,
+        }
+
+    async def generate_json(self, system: str, prompt: str, schema: dict[str, Any]) -> LLMJson:
         result = await self._run(
             prompt, self._options(system, max_turns=2, output_format={"type": "json_schema", "schema": schema})
         )
         if isinstance(result.structured_output, dict):
-            return result.structured_output
+            return LLMJson(result.structured_output, self._usage(result))
         try:
-            return json.loads(result.result or "")
+            return LLMJson(json.loads(result.result or ""), self._usage(result))
         except json.JSONDecodeError as e:
             raise LLMError("The model returned invalid JSON.") from e
 
@@ -89,9 +100,4 @@ class ClaudeCodeClient:
             allowed_tools=[f"mcp__{_SERVER}__{t.name}" for t in tools],
         )
         result = await self._run(prompt, options)
-        usage = result.usage or {}
-        return LLMAnswer(
-            (result.result or "").strip(),
-            calls,
-            {"input_tokens": usage.get("input_tokens", 0), "output_tokens": usage.get("output_tokens", 0)},
-        )
+        return LLMAnswer((result.result or "").strip(), calls, self._usage(result))

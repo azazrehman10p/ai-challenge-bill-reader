@@ -75,7 +75,7 @@ export default function Home() {
       <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <div>
-            <h1 className="font-semibold text-slate-900">Electricity Bill Reader</h1>
+            <h1 className="font-semibold text-slate-900">Electricity Bill Reader - Azaz-2879</h1>
             <p className="text-xs text-slate-500">Pakistani electricity bills: KE, LESCO, IESCO and other DISCOs</p>
           </div>
           <div className="flex items-center gap-2">

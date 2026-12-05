@@ -26,7 +26,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    title="Pakistan Electricity Bill Reader",
+    title="Pakistan Electricity Bill Reader - Azaz-2879",
     lifespan=lifespan,
     telemetry={"tracing": False, "metrics": False, "logs": False},
 )

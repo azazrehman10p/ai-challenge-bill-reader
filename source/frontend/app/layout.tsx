@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Electricity Bill Reader",
+  title: "Electricity Bill Reader - Azaz-2879",
   description: "Read Pakistani electricity bills and ask questions about them.",
 };
 

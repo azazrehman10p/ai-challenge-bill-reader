@@ -18,10 +18,11 @@ if not exist .env copy .env.example .env >nul
 
 cd backend
 if not exist .venv\Scripts\python.exe (%PY% -m venv .venv || goto :fail)
-.venv\Scripts\python -m pip install --disable-pip-version-check -q -r requirements.txt || goto :fail
+echo Installing Python packages. The first run downloads several hundred MB and can take a while...
+.venv\Scripts\python -m pip install --disable-pip-version-check --progress-bar on -r requirements.txt || goto :fail
 
 cd ..\frontend
-if not exist node_modules (call npm ci || goto :fail)
+if not exist node_modules (echo Installing frontend packages... & call npm ci || goto :fail)
 
 start "Bill Reader API" /d "%~dp0backend" cmd /k .venv\Scripts\python -m uvicorn billreader.api:app --port 8000
 start "Bill Reader UI" /d "%~dp0frontend" cmd /k npm run dev

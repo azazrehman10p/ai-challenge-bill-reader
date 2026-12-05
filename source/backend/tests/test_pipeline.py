@@ -181,10 +181,10 @@ def test_level1_csv_round_trips_json(tmp_path):
     level1 = _bill().level1.to_output()
     row = {"bill_id": "LESCO_0006", "json": json.dumps(level1, separators=(",", ":"))}
     _write_csv(tmp_path / "level1.csv", ["bill_id", "json"], [row])
-    assert '""provider"":""LESCO""' in (tmp_path / "level1.csv").read_text()
+    assert '""provider"":""LESCO""' in (tmp_path / "level1.csv").read_text(encoding="utf-8")
     _, rows = _read_csv(tmp_path / "level1.csv")
     assert json.loads(rows[0]["json"]) == level1
-    with (tmp_path / "level1.csv").open() as f:
+    with (tmp_path / "level1.csv").open(encoding="utf-8", newline="") as f:
         assert len(list(csv.reader(f))) == 2
 
 

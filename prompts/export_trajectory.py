@@ -94,7 +94,7 @@ def result_text(block: dict) -> str:
 
 
 def render(path: Path, prompts: list[str], lines: list[str]) -> None:
-    for raw in path.open():
+    for raw in path.open(encoding="utf-8"):
         entry = json.loads(raw)
         if (prompt := human_prompt(entry)) is not None:
             prompts.append(f"### {when(entry)}\n\n{prompt}\n")

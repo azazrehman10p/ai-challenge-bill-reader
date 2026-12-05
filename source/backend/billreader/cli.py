@@ -134,7 +134,7 @@ async def eval_cmd(args: argparse.Namespace) -> int:
     totals: dict[str, list[int]] = {k: [0, 0] for k in LEVEL1_KEYS}
     for truth_file in sorted(truth_dir.glob("*.json")):
         bill_id = truth_file.stem
-        truth = json.loads(truth_file.read_text())
+        truth = json.loads(truth_file.read_text(encoding="utf-8"))
         image = _find_image(bills, bill_id)
         rec = await _ingest(service, image, args.mode) if image else None
         got = rec["level1"] if rec else {}
@@ -158,6 +158,7 @@ async def eval_cmd(args: argparse.Namespace) -> int:
 
 
 def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
     parser = argparse.ArgumentParser(prog="billreader")
     sub = parser.add_subparsers(dest="cmd", required=True)

@@ -43,14 +43,15 @@ npm ci
 npm run dev
 ```
 
-### Windows (PowerShell)
+### Windows
+
+Install the prerequisites once (`winget install Python.Python.3.12`, `winget install OpenJS.NodeJS.LTS`, `winget install Git.Git`), then open a new terminal.
+
+**One click:** double-click `source\run-local.cmd`. It creates `source\.env`, sets up the virtual environment, installs the packages and starts the API and UI in two windows.
+
+**Manual (PowerShell):**
 
 ```powershell
-# Install prerequisites
-winget install Python.Python.3.12
-winget install OpenJS.NodeJS.LTS
-winget install Git.Git
-
 # Configure (from the repository root)
 Copy-Item source\.env.example source\.env      # then add your API key(s) in source\.env
 
@@ -62,9 +63,11 @@ py -3.12 -m venv .venv
 
 # Terminal 2 (from the repository root): UI
 cd source\frontend
-npm ci
-npm run dev
+npm.cmd ci
+npm.cmd run dev
 ```
+
+`npm.cmd` avoids PowerShell's script-execution policy, which can block `npm.ps1`. With Docker Desktop you can skip Python and Node: `cd source` then `docker compose up -d --build`.
 
 For a production build of the UI, run `npm run build`, then `npm start`, instead of `npm run dev`. If the API is not on `http://localhost:8000`, set `BACKEND_URL` before `npm run build` (the `/api` proxy target is fixed at build time).
 

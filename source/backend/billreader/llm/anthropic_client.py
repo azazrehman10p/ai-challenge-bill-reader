@@ -5,33 +5,26 @@ import anthropic
 
 from ..config import Settings
 from ..errors import LLMError
-from .base import LLMAnswer, LLMJson, RunTool, ToolCall, ToolSpec, add_usage
+from .base import LLMAnswer, LLMJson, RunTool, ToolCall, ToolSpec, add_usage, ensure_served
 
-_FALLBACK_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5")
 _MAX_TOOL_ROUNDS = 6
 
 
 class AnthropicClient:
     provider = "anthropic"
 
-    def __init__(self, model: str, effort: str, settings: Settings):
+    def __init__(self, model: str, settings: Settings):
         self.model = model
-        self.effort = effort
         self._client = anthropic.AsyncAnthropic(
             api_key=settings.anthropic_api_key, timeout=settings.llm_timeout_s, max_retries=2
         )
 
     async def _create(self, output_format: dict[str, Any] | None = None, **kwargs: Any) -> Any:
-        config: dict[str, Any] = {"effort": self.effort}
+        params = dict(model=self.model, max_tokens=4096, **kwargs)
         if output_format:
-            config["format"] = output_format
-        params = dict(model=self.model, max_tokens=4096, output_config=config, **kwargs)
+            params["output_config"] = {"format": output_format}
         try:
-            if self.model.startswith(_FALLBACK_MODELS):
-                return await self._client.beta.messages.create(
-                    betas=["server-side-fallback-2026-07-01"], fallbacks="default", **params
-                )
-            return await self._client.messages.create(**params)
+            message = await self._client.messages.create(**params)
         except anthropic.AuthenticationError as e:
             raise LLMError("The Anthropic API key was rejected.") from e
         except anthropic.NotFoundError as e:
@@ -42,6 +35,8 @@ class AnthropicClient:
             raise LLMError(f"Anthropic API error ({e.status_code}).") from e
         except anthropic.APIConnectionError as e:
             raise LLMError("Could not reach the Anthropic API.") from e
+        ensure_served(self.provider, message.model)
+        return message
 
     @staticmethod
     def _usage(message: Any) -> dict[str, float]:

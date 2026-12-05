@@ -15,7 +15,7 @@ from claude_agent_sdk import (
 
 from ..config import Settings
 from ..errors import LLMError, LLMNotConfiguredError
-from .base import LLMAnswer, LLMJson, RunTool, ToolCall, ToolSpec
+from .base import LLMAnswer, LLMJson, RunTool, ToolCall, ToolSpec, ensure_served
 
 _SERVER = "bill"
 
@@ -27,16 +27,20 @@ async def _prompt_stream(prompt: str) -> AsyncIterator[dict[str, Any]]:
 class ClaudeCodeClient:
     provider = "claude_code"
 
-    def __init__(self, model: str, effort: str, settings: Settings):
+    def __init__(self, model: str, settings: Settings):
         self.model = model
-        self.effort = effort
         self._workdir = tempfile.gettempdir()
 
     def _options(self, system: str, **kwargs: Any) -> ClaudeAgentOptions:
         return ClaudeAgentOptions(
             system_prompt=system,
             model=self.model,
-            effort=self.effort,
+            env={
+                "ANTHROPIC_DEFAULT_HAIKU_MODEL": self.model,
+                "ANTHROPIC_DEFAULT_SONNET_MODEL": self.model,
+                "ANTHROPIC_DEFAULT_OPUS_MODEL": self.model,
+                "CLAUDE_CODE_SUBAGENT_MODEL": self.model,
+            },
             tools=[],
             setting_sources=[],
             permission_mode="dontAsk",
@@ -56,6 +60,8 @@ class ClaudeCodeClient:
             raise LLMError(f"Claude Code failed: {e}") from e
         if result is None or result.is_error:
             raise LLMError("Claude Code returned an error. Check that you are signed in (`claude` → /login).")
+        for served in result.model_usage or {}:
+            ensure_served(self.provider, served)
         return result
 
     @staticmethod

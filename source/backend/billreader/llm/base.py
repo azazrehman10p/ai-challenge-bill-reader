@@ -1,15 +1,10 @@
-import logging
-import re
 import shutil
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from ..config import Settings
-from ..errors import InvalidSettingsError, LLMNotConfiguredError
-
-log = logging.getLogger(__name__)
-_NOT_TEXT_MODELS = re.compile(r"tts|image|embedding|audio|live|robotics|aqa", re.I)
+from ..errors import InvalidSettingsError, LLMError, LLMNotConfiguredError
 
 
 @dataclass
@@ -74,22 +69,22 @@ PROVIDERS: dict[str, ProviderInfo] = {
     "anthropic": ProviderInfo(
         "anthropic",
         "Claude API (Anthropic)",
-        ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"),
-        True,
+        ("claude-haiku-4-5",),
+        False,
         "Set ANTHROPIC_API_KEY in the backend .env file.",
     ),
     "gemini": ProviderInfo(
         "gemini",
         "Google Gemini API",
-        ("gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.5-flash-lite"),
+        ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite"),
         False,
         "Set GEMINI_API_KEY in the backend .env file.",
     ),
     "claude_code": ProviderInfo(
         "claude_code",
         "Claude Code (local login)",
-        ("sonnet", "opus", "haiku"),
-        True,
+        ("claude-haiku-4-5",),
+        False,
         "Install Claude Code and sign in (the `claude` command must be on PATH).",
     ),
 }
@@ -107,39 +102,27 @@ def is_configured(provider: str, settings: Settings) -> bool:
     return False
 
 
-async def available_models(provider: str, settings: Settings) -> tuple[list[str], bool]:
+def available_models(provider: str) -> list[str]:
     if provider not in PROVIDERS:
         raise InvalidSettingsError(f"Unknown provider '{provider}'.")
-    suggested = list(PROVIDERS[provider].models)
-    if provider == "claude_code" or not is_configured(provider, settings):
-        return suggested, False
-    try:
-        if provider == "anthropic":
-            import anthropic
+    return list(PROVIDERS[provider].models)
 
-            client = anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key, timeout=15, max_retries=1)
-            models = [m.id async for m in client.models.list(limit=100)]
-        else:
-            from google import genai
 
-            client = genai.Client(api_key=settings.gemini_api_key)
-            models = [
-                m.name.removeprefix("models/")
-                async for m in await client.aio.models.list()
-                if m.name and "generateContent" in (m.supported_actions or []) and "gemini" in m.name
-                and not _NOT_TEXT_MODELS.search(m.name)
-            ]
-    except Exception as e:
-        log.warning("Could not list %s models, using suggestions: %s", provider, e)
-        return suggested, False
-    return (models, True) if models else (suggested, False)
+def is_allowed(provider: str, model: str) -> bool:
+    return any(model == m or model.startswith(f"{m}-") for m in PROVIDERS[provider].models)
+
+
+def ensure_served(provider: str, served: str | None) -> None:
+    if served and not is_allowed(provider, served):
+        raise LLMError(f"The provider answered with '{served}', which is not an allowed model, so the answer was discarded.")
 
 
 def validate_choice(provider: str, model: str, effort: str) -> None:
     if provider not in PROVIDERS:
         raise InvalidSettingsError(f"Unknown provider '{provider}'.")
-    if not model.strip():
-        raise InvalidSettingsError("Model name is required.")
+    if not is_allowed(provider, model):
+        allowed = ", ".join(PROVIDERS[provider].models)
+        raise InvalidSettingsError(f"Model '{model}' is not allowed for {PROVIDERS[provider].label}. Allowed: {allowed}.")
     if effort not in EFFORTS:
         raise InvalidSettingsError(f"Effort must be one of {', '.join(EFFORTS)}.")
 
@@ -154,7 +137,7 @@ def get_client(provider: str, model: str, effort: str, settings: Settings) -> LL
         case "anthropic":
             from .anthropic_client import AnthropicClient
 
-            return AnthropicClient(model, effort, settings)
+            return AnthropicClient(model, settings)
         case "gemini":
             from .gemini_client import GeminiClient
 
@@ -162,4 +145,4 @@ def get_client(provider: str, model: str, effort: str, settings: Settings) -> LL
         case _:
             from .claude_code_client import ClaudeCodeClient
 
-            return ClaudeCodeClient(model, effort, settings)
+            return ClaudeCodeClient(model, settings)

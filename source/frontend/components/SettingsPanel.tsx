@@ -21,8 +21,7 @@ export default function SettingsPanel({ view, onClose, onSaved }: Props) {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const provider = view.providers.find((p) => p.id === draft.provider);
-  const [models, setModels] = useState<{ provider: string; list: string[]; live: boolean } | null>(null);
-  const [custom, setCustom] = useState(false);
+  const [models, setModels] = useState<{ provider: string; list: string[] } | null>(null);
   const switched = useRef(false);
 
   useEffect(() => {
@@ -31,7 +30,7 @@ export default function SettingsPanel({ view, onClose, onSaved }: Props) {
       .models(draft.provider)
       .then((r) => {
         if (!active) return;
-        setModels({ provider: r.provider, list: r.models, live: r.live });
+        setModels({ provider: r.provider, list: r.models });
         if (switched.current && r.models.length) {
           setDraft((d) => (d.provider === r.provider && !r.models.includes(d.model) ? { ...d, model: r.models[0] } : d));
         }
@@ -43,7 +42,6 @@ export default function SettingsPanel({ view, onClose, onSaved }: Props) {
   }, [draft.provider]);
 
   const list = models?.provider === draft.provider ? models.list : (provider?.models ?? []);
-  const isCustom = custom || !list.includes(draft.model);
 
   async function save() {
     setSaving(true);
@@ -86,7 +84,6 @@ export default function SettingsPanel({ view, onClose, onSaved }: Props) {
                     checked={draft.provider === p.id}
                     onChange={() => {
                       switched.current = true;
-                      setCustom(false);
                       setDraft({ ...draft, provider: p.id, model: p.models[0] ?? draft.model });
                     }}
                     className="mt-1 accent-emerald-600"
@@ -115,12 +112,8 @@ export default function SettingsPanel({ view, onClose, onSaved }: Props) {
             </label>
             <select
               id="model"
-              value={isCustom ? "__other" : draft.model}
-              onChange={(e) => {
-                const value = e.target.value;
-                setCustom(value === "__other");
-                if (value !== "__other") setDraft({ ...draft, model: value });
-              }}
+              value={draft.model}
+              onChange={(e) => setDraft({ ...draft, model: e.target.value })}
               className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
             >
               {list.map((m) => (
@@ -128,22 +121,8 @@ export default function SettingsPanel({ view, onClose, onSaved }: Props) {
                   {m}
                 </option>
               ))}
-              <option value="__other">Other model ID…</option>
             </select>
-            {isCustom && (
-              <input
-                aria-label="Model ID"
-                value={draft.model}
-                placeholder="Type a model ID"
-                onChange={(e) => setDraft({ ...draft, model: e.target.value })}
-                className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
-              />
-            )}
-            <p className="mt-1 text-xs text-slate-500">
-              {models?.provider === draft.provider && models.live
-                ? "Models available to your API key, fetched from the provider."
-                : "Suggested models. Choose “Other model ID…” to type any model the provider supports."}
-            </p>
+            <p className="mt-1 text-xs text-slate-500">Only models on the challenge&apos;s allowed list can be used.</p>
           </div>
 
           <div>

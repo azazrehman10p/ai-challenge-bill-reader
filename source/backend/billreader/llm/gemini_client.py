@@ -6,7 +6,7 @@ from google.genai import errors, types
 
 from ..config import Settings
 from ..errors import LLMError
-from .base import LLMAnswer, RunTool, ToolCall, ToolSpec
+from .base import LLMAnswer, RunTool, ToolCall, ToolSpec, ensure_served
 
 _MAX_TOOL_ROUNDS = 6
 
@@ -23,7 +23,7 @@ class GeminiClient:
 
     async def _generate(self, contents: list[Any], config: types.GenerateContentConfig) -> types.GenerateContentResponse:
         try:
-            return await self._client.aio.models.generate_content(model=self.model, contents=contents, config=config)
+            response = await self._client.aio.models.generate_content(model=self.model, contents=contents, config=config)
         except errors.ClientError as e:
             if e.code in (401, 403):
                 raise LLMError("The Gemini API key was rejected.") from e
@@ -34,6 +34,8 @@ class GeminiClient:
             raise LLMError(f"Gemini API error ({e.code}).") from e
         except errors.APIError as e:
             raise LLMError(f"Gemini API error ({e.code}).") from e
+        ensure_served(self.provider, response.model_version)
+        return response
 
     @staticmethod
     def _usage(response: Any) -> dict[str, float]:

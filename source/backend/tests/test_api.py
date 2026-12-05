@@ -43,7 +43,7 @@ def test_model_list_falls_back_to_suggestions_without_keys(tmp_path, monkeypatch
     api = importlib.reload(importlib.import_module("billreader.api"))
     client = TestClient(api.app)
     gemini = client.get("/api/settings/llm/models", params={"provider": "gemini"}).json()
-    assert gemini["live"] is False and all(m.startswith("gemini") for m in gemini["models"])
-    assert client.get("/api/settings/llm/models", params={"provider": "claude_code"}).json()["models"] == ["sonnet", "opus", "haiku"]
+    assert gemini["models"] == ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+    assert client.get("/api/settings/llm/models", params={"provider": "claude_code"}).json()["models"] == ["claude-haiku-4-5"]
     assert client.get("/api/settings/llm/models", params={"provider": "nope"}).status_code == 422
     get_settings.cache_clear()

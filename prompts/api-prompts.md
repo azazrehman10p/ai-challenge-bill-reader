@@ -99,6 +99,6 @@ OCR text (rows in reading order, identifiers masked):
 
 | Provider | Call | Notes |
 |---|---|---|
-| Claude API | `messages.create` with `output_config.effort`. Structured outputs for extraction. Manual tool loop, at most 6 rounds. | Opus 5.5, Sonnet 5.5 and Fable models use the `server-side-fallback-2026-07-01` beta with `fallbacks: "default"`. |
-| Gemini | `generate_content` with function declarations, automatic function calling disabled, a manual loop, and `response_json_schema` for extraction. | |
-| Claude Code | Claude Agent SDK `query()` with `tools=[]`, `setting_sources=[]`, `permission_mode="dontAsk"` and an in-process MCP server exposing only `calculate`. `max_turns` is 8 for answers and 2 for extraction. | Uses the local Claude Code login. |
+| Claude API | `messages.create` with model `claude-haiku-4-5`, structured outputs (`output_config.format`) for extraction, and a manual tool loop of at most 6 rounds. | No effort setting (Haiku 4.5 has none) and no server-side fallback. The responding model is checked against the allowed list. |
+| Gemini | `generate_content` with model `gemini-3.5-flash-lite` or `gemini-3.1-flash-lite`, function declarations, automatic function calling disabled, a manual loop, and `response_json_schema` for extraction. | `model_version` in each response is checked against the allowed list. |
+| Claude Code | Claude Agent SDK `query()` with model `claude-haiku-4-5`, `tools=[]`, `setting_sources=[]`, `permission_mode="dontAsk"` and an in-process MCP server exposing only `calculate`. `max_turns` is 8 for answers and 2 for extraction. | Uses the local Claude Code login. Claude Code's internal model slots are pinned to `claude-haiku-4-5`, and `model_usage` is checked against the allowed list. |
